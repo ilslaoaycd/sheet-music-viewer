@@ -3,7 +3,47 @@
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta charset="UTF-8">
-  <title>Sheet Music Viewer</title>
+  <title>Free Sheet Music Viewer: Full-Screen PDF Reader for Musicians | Isaac Lloyd</title>
+  <meta name="description" content="A free sheet music viewer that runs in your browser. Open a PDF score, turn pages with a tap, the arrow keys or a Bluetooth page-turner pedal, and go full screen to perform. Your files never leave your device.">
+  <meta name="author" content="Isaac Lloyd">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://isaachlloyd.com/projects/sheetmusic/">
+
+  <meta property="og:site_name" content="Isaac Lloyd">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Free Sheet Music Viewer">
+  <meta property="og:description" content="Open a PDF score in your browser, turn pages with a tap, arrow keys or a page-turner pedal, and go full screen to perform. Free, and your files never leave your device.">
+  <meta property="og:url" content="https://isaachlloyd.com/projects/sheetmusic/">
+  <meta property="og:image" content="https://isaachlloyd.com/assets/images/projects/sheetmusic-og.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The Free Sheet Music Viewer showing a page of a PDF score in a dark, full-screen reader">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Free Sheet Music Viewer">
+  <meta name="twitter:description" content="Open a PDF score in your browser, turn pages with a tap, arrow keys or a page-turner pedal, and go full screen to perform.">
+  <meta name="twitter:image" content="https://isaachlloyd.com/assets/images/projects/sheetmusic-og.jpg">
+
+  <meta name="theme-color" content="#333333">
+  <link rel="icon" href="./favicon.ico">
+  <link rel="apple-touch-icon" href="./android-chrome-512x512.png">
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "Free Sheet Music Viewer",
+    "url": "https://isaachlloyd.com/projects/sheetmusic/",
+    "description": "A free, browser-based sheet music viewer. Open a PDF score, turn pages with a tap, the arrow keys or a Bluetooth page-turner pedal, rotate and zoom, and go full screen to perform. Files are opened locally and never uploaded.",
+    "applicationCategory": "MultimediaApplication",
+    "operatingSystem": "Any",
+    "browserRequirements": "Requires JavaScript and a modern web browser",
+    "isAccessibleForFree": true,
+    "image": "https://isaachlloyd.com/assets/images/projects/sheetmusic-og.jpg",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+    "author": { "@type": "Person", "name": "Isaac Lloyd", "url": "https://isaachlloyd.com/" },
+    "sameAs": ["https://github.com/ilslaoaycd/sheet-music-viewer"]
+  }
+  </script>
   <style>
     body, html {
       margin: 0;
@@ -194,6 +234,7 @@
   </header>
   <div class="filepicker">
     <div style="padding: 2rem; text-align: center; color: #bbb;">
+      <h1 style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;">Free Sheet Music Viewer</h1>
       <label for="fileInput" style="cursor: pointer; display: inline-block; padding: 2rem 3rem; background: #222; border-radius: 1rem; border: 2px dashed #555;">
       <div style="font-size: 2rem; margin-bottom: 1rem;">🎵</div>
       <div>Drag &amp; drop a PDF file here<br>or click to select</div>
