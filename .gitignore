@@ -1,0 +1,22 @@
+# Environment / secrets
+.env
+.env.*
+*.pem
+*.key
+
+# OS / editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# Logs
+*.log
+
+# Private sheet music - keep local only, never publish
+Glorious_MHMS 2022.pdf
+If_You_Could_Hie_to_Kolob.pdf
+YouAreTheNewDay.pdf
+goodbyeyellowbrickROAD.pdf
+lovelynight.pdf

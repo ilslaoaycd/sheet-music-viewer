@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta charset="UTF-8">
+  <title>Sheet Music Viewer</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="application-wrapper">
+  <header>
+    <div class="page-controls">
+      <button id="back" onclick="window.location.href='upload.html'" title="Back to Library" style="margin-right: 1rem;">
+        &#8592; Back
+      </button>
+      <button id="prev"><span class="icon flipped"></span></button>
+      <span>Page <span id="page_count">0 / 0</span></span>
+      <button id="next"><span class="icon"></span></button>
+      <span id="fileName"></span>
+    </div>
+    <div>
+      <button id="rotate"><span class="icon"></span></button>
+      <button id="present" style="background: #ffd000; color: black; font-weight: bold;">Present</button>
+      <button id="settings"><span class="icon"></button>
+    </div>
+  </header>
+  
+  <div id="viewer-container">
+    <div id="pdf-wrapper">
+      <canvas id="the-canvas"></canvas>
+      <div class="textLayer" id="text-layer"></div>
+    </div>
+  </div>
+  <progress id="pageProgress"></progress>
+</div>
+
+<script type="module" src="scripts.js"></script>
+</body>
+</html>

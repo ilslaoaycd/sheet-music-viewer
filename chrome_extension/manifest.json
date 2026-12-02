@@ -1,0 +1,46 @@
+{
+  "manifest_version": 3,
+  "name": "Sheet Music Viewer",
+  "version": "2.0",
+  "description": "Upload and view your sheet music PDFs in a clean, modern interface.",
+  "permissions": [
+    "storage",
+    "power",
+    "sidePanel",
+    "scripting",
+    "tabs",
+    "contextMenus"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "action": {
+    "default_icon": {
+      "16": "assets/icons/icon16.png",
+      "48": "assets/icons/icon48.png",
+      "128": "assets/icons/icon128.png"
+    },
+    "default_title": "Open Sheet Music Library"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "index.html",
+        "scripts.js",
+        "style.css",
+        "build/pdf.mjs",
+        "build/pdf.worker.mjs",
+        "assets/icons/*.svg"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    }
+  ]
+}
