@@ -1,8 +1,28 @@
-<!DOCTYPE html>
+<?php
+// Static assets get ?v=<mtime> so the 30-day HTTP cache never serves stale code.
+$assets = [
+  'app.css', 'sw.js', 'manifest.webmanifest',
+  'js/main.js', 'js/viewer.js', 'js/gestures.js', 'js/sheets.js', 'js/settings.js',
+  'js/library.js', 'js/metronome.js', 'js/ui.js',
+  'js/engines/common.js', 'js/engines/pdfium.js', 'js/engines/pdfium.worker.js', 'js/engines/pdfjs.js',
+  'vendor/pdfium/pdfium.js', 'vendor/pdfium/pdfium.wasm',
+  'build/pdf.mjs', 'build/pdf.worker.mjs',
+];
+$v = [];
+foreach ($assets as $a) {
+  $f = __DIR__ . '/' . $a;
+  if (is_file($f)) $v[$a] = base_convert((string) filemtime($f), 10, 36);
+}
+function asset($path) { global $v; return htmlspecialchars('./' . $path . (isset($v[$path]) ? '?v=' . $v[$path] : '')); }
+$imports = [];
+foreach ($v as $a => $ver) {
+  if (preg_match('/\.(m?js)$/', $a) && $a !== 'sw.js') $imports['./' . $a] = './' . $a . '?v=' . $ver;
+}
+?><!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Free Sheet Music Viewer: Full-Screen PDF Reader for Musicians | Isaac Lloyd</title>
   <meta name="description" content="A free sheet music viewer that runs in your browser. Open a PDF score, turn pages with a tap, the arrow keys or a Bluetooth page-turner pedal, and go full screen to perform. Your files never leave your device.">
   <meta name="author" content="Isaac Lloyd">
@@ -23,9 +43,16 @@
   <meta name="twitter:description" content="Open a PDF score in your browser, turn pages with a tap, arrow keys or a page-turner pedal, and go full screen to perform.">
   <meta name="twitter:image" content="https://isaachlloyd.com/assets/images/projects/sheetmusic-og.jpg">
 
-  <meta name="theme-color" content="#333333">
+  <meta name="theme-color" content="#2b2b2b">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Sheet Music">
   <link rel="icon" href="./favicon.ico">
   <link rel="apple-touch-icon" href="./android-chrome-512x512.png">
+  <link rel="manifest" href="<?=asset('manifest.webmanifest')?>">
+  <link rel="stylesheet" href="<?=asset('app.css')?>">
+  <link rel="modulepreload" href="<?=asset('js/main.js')?>">
 
   <script type="application/ld+json">
   {
@@ -33,7 +60,7 @@
     "@type": "WebApplication",
     "name": "Free Sheet Music Viewer",
     "url": "https://isaachlloyd.com/projects/sheetmusic/",
-    "description": "A free, browser-based sheet music viewer. Open a PDF score, turn pages with a tap, the arrow keys or a Bluetooth page-turner pedal, rotate and zoom, and go full screen to perform. Files are opened locally and never uploaded.",
+    "description": "A free, browser-based sheet music viewer. Open a PDF score, turn pages with a tap, the arrow keys or a Bluetooth page-turner pedal, rotate and zoom, view two pages at once, and go full screen to perform. Keeps a private library of your scores on your device; files are never uploaded.",
     "applicationCategory": "MultimediaApplication",
     "operatingSystem": "Any",
     "browserRequirements": "Requires JavaScript and a modern web browser",
@@ -44,556 +71,218 @@
     "sameAs": ["https://github.com/ilslaoaycd/sheet-music-viewer"]
   }
   </script>
-  <style>
-    body, html {
-      margin: 0;
-      padding: 0;
-      height: 100%;
-      overflow: hidden;
-      font-family: sans-serif;
-    }
-
-    .hidden {
-      display: none !important;
-    }
-
-    span.icon {
-      display: block;
-      width: 1rem;
-      height: 1rem;
-      filter: invert(1);
-    }
-
-    span.icon.flipped {
-      transform: scaleX(-1);
-    }
-
-    span.icon::before {
-      content: '';
-      display: block;
-      width: 100%;
-      height: 100%;
-      background-repeat: no-repeat;
-      background-position: center;
-      background-size: 1rem 1rem;
-    }
-
-    .page-controls .icon::before {
-      background-image: url('./assets/icons/arrowhead.png');
-    }
-
-    #settings .icon::before {
-      background-image: url('./assets/icons/setting.png');
-    }
-
-    #rotate .icon::before {
-      background-image: url('./assets/icons/rotate-right.png');
-    }
-
-    .application-wrapper {
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      display: flex;
-      flex-direction: column;
-      background: #333;
-      color: white;
-    }
-
-    .application-wrapper.presenting {
-      background: black;
-    }
-
-    .application-wrapper > header {
-      box-sizing: border-box;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 1rem;
-      background: #444;
-      z-index: 10;
-    }
-
-    .presenting > header {
-      position: absolute;
-      top: 0;
-      left: 0;
-      right: 0;
-    }
-
-    .application-wrapper.presenting > header{
-      background: transparent;
-      padding: 0;
-    }
-
-    .application-wrapper header div {
-      display: flex;
-      align-items: center;
-      gap: 1rem;
-    }
-
-    .presenting .page-controls > span {
-      padding: 0.5rem;
-      background: #222;
-    }
-
-    .presenting .page-controls > button {
-      display: none;
-    }
-
-    .application-wrapper button, .application-wrapper input[type="file"] {
-      display: block;
-      background: #666;
-      color: white;
-      padding: 0.3rem 0.6rem;
-      border: none;
-      border-radius: 4px;
-      cursor: pointer;
-    }
-
-    #viewer-container {
-      overflow: hidden; 
-      display: flex;
-      flex: 1;
-      justify-content: center;
-      align-items: center;
-    }
-
-    #pdf-wrapper {
-      aspect-ratio: 7 / 10;
-      will-change: transform;
-      transform-origin: top left;
-      touch-action: none;
-      max-width: 100%;
-      max-height: 100%;
-    }
-
-    .presenting #pdf-wrapper {
-      transform: none !important; // Lock to center in present mode
-    }
-
-    canvas {
-      display: block;
-      width: 100%;
-      height: 100%;
-      background: white;
-    }
-
-    .textLayer {
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      color: black;
-    }
-
-    #pageProgress {
-      display: none;
-      position: absolute;
-      bottom: 0;
-      left: 0;
-      right: 0;
-      width: 100%;
-      height: 5px;
-      appearance: none; /* Remove default styles */
-      -webkit-appearance: none;
-      border: none;
-    }
-
-    #pageProgress::-webkit-progress-bar {
-      background-color: #eee;
-    }
-
-    /* Filled value */
-    #pageProgress::-webkit-progress-value {
-      background-color: #ffd000;
-    }
-
-    .presenting #pageProgress {
-      display: block;
-    }
-  </style>
+  <script>window.SMV = { v: <?=json_encode($v, JSON_UNESCAPED_SLASHES)?>, sw: "<?=asset('sw.js')?>" };</script>
+  <script type="importmap"><?=json_encode(['imports' => $imports], JSON_UNESCAPED_SLASHES)?></script>
 </head>
 <body>
-<div class="application-wrapper">
-  <header>
-    <div class="page-controls">
-      <button id="prev"><span class="icon flipped"></span></button>
-      <span>Page <span id="page_count">0 / 0</span></span>
-      <button id="next"><span class="icon"></button>
-      <span id="fileName"></span>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-prev" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></symbol>
+    <symbol id="i-library" viewBox="0 0 24 24"><path d="M4 4h4v16H4zM10 4h4v16h-4zM15.5 5.2l3.8-1 4 15.4-3.8 1z"/></symbol>
+    <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M20.5 12a8.5 8.5 0 1 1-2.5-6M21 3v5h-5"/></symbol>
+    <symbol id="i-fit-page" viewBox="0 0 24 24"><path d="M7 3h10v18H7zM4 8V5M20 8V5M4 16v3M20 16v3"/></symbol>
+    <symbol id="i-fit-width" viewBox="0 0 24 24"><path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4"/></symbol>
+    <symbol id="i-spread" viewBox="0 0 24 24"><path d="M2 5h7a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H2zM22 5h-7a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h8z"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 13.5A8.5 8.5 0 1 1 10.5 3.5a6.5 6.5 0 0 0 10 10z"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></symbol>
+    <symbol id="i-metronome" viewBox="0 0 24 24"><path d="M9 3h6l4 18H5zM12 16l5-9M6.5 14.5h11"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9.2 9.2a3 3 0 0 1 5.8 1c0 2-3 2.6-3 4.3M12 17.6v.1"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></symbol>
+    <symbol id="i-present" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5l12 7.5-12 7.5z"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><path d="M6.5 6.5h11v11h-11z"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6.5A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V8zM14 3v5h5M12 11v6M9 14h6"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.6-4.5M4 3v4h4M4 13a8 8 0 0 0 14.6 4.5M20 21v-4h-4"/></symbol>
+    <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></symbol>
+  </defs>
+</svg>
+
+<div class="app" id="app" data-view="home">
+  <header class="toolbar" id="toolbar">
+    <div class="toolbar-group">
+      <button class="icon-btn" id="btn-home" aria-label="Library" title="Library (L)"><svg><use href="#i-library"/></svg></button>
+      <span class="score-only toolbar-group nav-group">
+        <button class="icon-btn" id="btn-prev" aria-label="Previous page" title="Previous page (←)"><svg><use href="#i-prev"/></svg></button>
+        <button class="page-btn" id="btn-page" aria-label="Go to page" title="Go to page (G)"><span id="page-label">0 / 0</span></button>
+        <button class="icon-btn" id="btn-next" aria-label="Next page" title="Next page (→)"><svg><use href="#i-next"/></svg></button>
+      </span>
+      <span class="file-name score-only" id="file-name"></span>
     </div>
-    <div>
-      <button id="rotate"><span class="icon"></span></button>
-      <button id="present" style="background: #ffd000; color: black; font-weight: bold;">Present</button>
-      <button id="settings"><span class="icon"></button>
+    <div class="toolbar-group">
+      <span class="score-only toolbar-group tools" id="tools">
+        <button class="icon-btn" id="btn-rotate" aria-label="Rotate" title="Rotate (R)"><svg><use href="#i-rotate"/></svg></button>
+        <button class="icon-btn" id="btn-fit" aria-label="Fit width" title="Fit page / width (F)"><svg><use href="#i-fit-width"/></svg></button>
+        <button class="icon-btn" id="btn-spread" aria-label="Two pages" aria-pressed="false" title="Two-page view (D)"><svg><use href="#i-spread"/></svg></button>
+        <button class="icon-btn" id="btn-night" aria-label="Night mode" aria-pressed="false" title="Night mode (N)"><svg><use href="#i-moon"/></svg></button>
+        <button class="icon-btn" id="btn-grid" aria-label="All pages" title="All pages (T)"><svg><use href="#i-grid"/></svg></button>
+      </span>
+      <button class="icon-btn tools" id="btn-metronome" aria-label="Metronome" aria-pressed="false" title="Metronome (M)"><svg><use href="#i-metronome"/></svg></button>
+      <button class="icon-btn tools" id="btn-help" aria-label="Help and keyboard shortcuts" title="Help (?)"><svg><use href="#i-help"/></svg></button>
+      <button class="icon-btn tools" id="btn-settings" aria-label="Settings" title="Settings (,)"><svg><use href="#i-settings"/></svg></button>
+      <button class="icon-btn" id="btn-more" aria-label="More tools" aria-haspopup="menu" aria-expanded="false"><svg><use href="#i-more"/></svg></button>
+      <button class="present-btn score-only" id="btn-present" title="Present (P)"><svg><use href="#i-present"/></svg><span>Present</span></button>
+    </div>
+    <div class="menu" id="more-menu" role="menu" hidden>
+      <button role="menuitem" class="score-only" data-action="rotate"><svg><use href="#i-rotate"/></svg>Rotate</button>
+      <button role="menuitem" class="score-only" data-action="fit"><svg><use href="#i-fit-width"/></svg><span>Fit width</span></button>
+      <button role="menuitem" class="score-only" data-action="spread"><svg><use href="#i-spread"/></svg>Two-page view</button>
+      <button role="menuitem" class="score-only" data-action="night"><svg><use href="#i-moon"/></svg>Night mode</button>
+      <button role="menuitem" class="score-only" data-action="grid"><svg><use href="#i-grid"/></svg>All pages</button>
+      <button role="menuitem" data-action="metronome"><svg><use href="#i-metronome"/></svg>Metronome</button>
+      <button role="menuitem" data-action="help"><svg><use href="#i-help"/></svg>Help &amp; shortcuts</button>
+      <button role="menuitem" data-action="settings"><svg><use href="#i-settings"/></svg>Settings</button>
     </div>
   </header>
-  <div class="filepicker">
-    <div style="padding: 2rem; text-align: center; color: #bbb;">
-      <h1 style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;">Free Sheet Music Viewer</h1>
-      <label for="fileInput" style="cursor: pointer; display: inline-block; padding: 2rem 3rem; background: #222; border-radius: 1rem; border: 2px dashed #555;">
-      <div style="font-size: 2rem; margin-bottom: 1rem;">🎵</div>
-      <div>Drag &amp; drop a PDF file here<br>or click to select</div>
-      </label>
-      <input type="file" id="fileInput" accept="application/pdf" style="display: none;">
-      <div id="dropzone" style="margin-top: 1rem; color: #888; font-size: 0.9rem;">or drop file anywhere on this area</div>
-    </div>
+
+  <main class="home" id="home">
+    <section class="hero" id="dropzone">
+      <h1>Free Sheet Music Viewer</h1>
+      <p>Open a PDF score, turn pages with a tap, the arrow keys or a page-turner pedal, and go full screen to perform.</p>
+      <div class="hero-actions">
+        <button class="primary-btn" id="btn-open"><svg><use href="#i-file"/></svg>Open a PDF</button>
+        <button class="secondary-btn" id="btn-folder" hidden><svg><use href="#i-folder"/></svg>Connect a music folder</button>
+        <button class="secondary-btn" id="btn-resume" hidden><svg><use href="#i-next"/></svg>Back to score</button>
+      </div>
+      <p class="drop-hint">or drop a PDF anywhere on this page</p>
+      <input type="file" id="file-input" accept="application/pdf,.pdf" hidden>
+    </section>
+
+    <section class="shelf" id="recent-shelf" hidden>
+      <div class="shelf-head">
+        <h2>Recent scores</h2>
+        <input type="search" id="recent-search" placeholder="Search" aria-label="Search recent scores">
+      </div>
+      <ul class="score-grid" id="recent-list"></ul>
+    </section>
+
+    <section class="shelf" id="folder-shelf" hidden>
+      <div class="shelf-head">
+        <h2><svg class="inline-icon"><use href="#i-folder"/></svg><span id="folder-name">Music folder</span></h2>
+        <input type="search" id="folder-search" placeholder="Search" aria-label="Search folder">
+        <button class="icon-btn" id="btn-folder-refresh" aria-label="Refresh folder" title="Refresh"><svg><use href="#i-refresh"/></svg></button>
+      </div>
+      <button class="secondary-btn" id="btn-folder-grant" hidden>Allow access to the folder again</button>
+      <ul class="file-list" id="folder-list"></ul>
+    </section>
+
+    <p class="privacy">Scores open in your browser and stay on this device. Nothing is uploaded.
+      <a href="https://github.com/ilslaoaycd/sheet-music-viewer">Source on GitHub</a> · <a href="https://isaachlloyd.com/projects/">More projects</a></p>
+  </main>
+
+  <div class="viewer" id="viewer" hidden>
+    <div class="stage" id="stage"></div>
+    <div class="spinner" id="spinner" hidden></div>
   </div>
-  <div id="viewer-container" class="hidden">
-    <div id="pdf-wrapper">
-      <canvas id="the-canvas"></canvas>
-      <div class="textLayer" id="text-layer"></div>
-    </div>
+
+  <div class="present-page" id="present-page" aria-hidden="true"></div>
+  <div class="progress" id="progress" aria-hidden="true"><div></div></div>
+
+  <div class="loading" id="loading" hidden>
+    <div class="loading-card"><div class="spinner"></div><p id="loading-text">Opening…</p><div class="loading-bar"><div id="loading-bar"></div></div></div>
   </div>
-  <progress id="pageProgress"></progress>
+
+  <div class="metronome" id="metronome" hidden aria-label="Metronome">
+    <button class="icon-btn" id="met-toggle" aria-label="Start metronome"><svg><use href="#i-play"/></svg></button>
+    <button class="icon-btn" id="met-down" aria-label="Slower"><svg><use href="#i-minus"/></svg></button>
+    <label class="met-bpm"><input type="number" id="met-bpm" min="20" max="300" inputmode="numeric" aria-label="Beats per minute"><span>BPM</span></label>
+    <button class="icon-btn" id="met-up" aria-label="Faster"><svg><use href="#i-plus"/></svg></button>
+    <button class="text-btn" id="met-tap">Tap</button>
+    <span class="met-beats" id="met-beats" aria-hidden="true"></span>
+    <button class="icon-btn" id="met-close" aria-label="Close metronome"><svg><use href="#i-close"/></svg></button>
+  </div>
+  <div class="beat-flash" id="beat-flash" aria-hidden="true"></div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </div>
 
+<!-- Sheets: full-screen "app screens" on phones, cards on larger screens -->
+<dialog class="sheet" id="sheet-settings" aria-labelledby="settings-title">
+  <div class="sheet-bar">
+    <button class="icon-btn sheet-back" data-sheet-back aria-label="Back"><svg><use href="#i-prev"/></svg></button>
+    <h2 id="settings-title" data-root-title="Settings">Settings</h2>
+    <button class="icon-btn sheet-close" data-sheet-close aria-label="Close"><svg><use href="#i-close"/></svg></button>
+  </div>
+  <div class="sheet-body" id="settings-body"></div>
+</dialog>
 
-<script type="module">
-  import * as pdfjsLib from './build/pdf.mjs';
-  import { okzoomer, gestureToMatrix, getOrigin, applyMatrix } from './okzoomer.js';
+<dialog class="sheet" id="sheet-help" aria-labelledby="help-title">
+  <div class="sheet-bar">
+    <button class="icon-btn sheet-back" data-sheet-back aria-label="Back"><svg><use href="#i-prev"/></svg></button>
+    <h2 id="help-title">Help</h2>
+    <button class="icon-btn sheet-close" data-sheet-close aria-label="Close"><svg><use href="#i-close"/></svg></button>
+  </div>
+  <div class="sheet-body help">
+    <h3>Keyboard &amp; pedal</h3>
+    <table class="keys">
+      <tbody>
+        <tr><td><kbd>→</kbd> <kbd>↓</kbd> <kbd>Page Down</kbd> <kbd>Space</kbd></td><td>Next page</td></tr>
+        <tr><td><kbd>←</kbd> <kbd>↑</kbd> <kbd>Page Up</kbd> <kbd>Shift</kbd>+<kbd>Space</kbd></td><td>Previous page</td></tr>
+        <tr><td><kbd>Home</kbd> <kbd>End</kbd></td><td>First / last page</td></tr>
+        <tr><td><kbd>G</kbd> or type a number</td><td>Go to page</td></tr>
+        <tr><td><kbd>T</kbd></td><td>All pages</td></tr>
+        <tr><td><kbd>P</kbd></td><td>Present (full screen)</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td>Stop presenting / close</td></tr>
+        <tr><td><kbd>R</kbd></td><td>Rotate</td></tr>
+        <tr><td><kbd>F</kbd></td><td>Fit page / fit width</td></tr>
+        <tr><td><kbd>D</kbd></td><td>Two-page view</td></tr>
+        <tr><td><kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd></td><td>Zoom in / out / reset</td></tr>
+        <tr><td><kbd>N</kbd></td><td>Night mode</td></tr>
+        <tr><td><kbd>M</kbd></td><td>Metronome</td></tr>
+        <tr><td><kbd>L</kbd></td><td>Library</td></tr>
+        <tr><td><kbd>,</kbd></td><td>Settings</td></tr>
+        <tr><td><kbd>?</kbd></td><td>This help</td></tr>
+      </tbody>
+    </table>
+    <h3>Touch</h3>
+    <ul>
+      <li>Tap the right side of the page to go forward and the left side to go back. Tap the middle while presenting to show the controls.</li>
+      <li>Swipe left or right to turn pages.</li>
+      <li>Pinch to zoom and drag to move around. Double-tap to zoom back out.</li>
+      <li>On these screens, swipe from the left edge or use your phone's back gesture to go back.</li>
+    </ul>
+    <h3>Page-turner pedals</h3>
+    <p>Pair the pedal with your device over Bluetooth like a keyboard. Most pedals send Page Up/Page Down or the arrow keys, which work out of the box. You can choose which keys turn pages in Settings → Page turning.</p>
+    <h3>Your scores stay on your device</h3>
+    <p>PDFs are opened by your browser and never uploaded. Recent scores are saved in this browser's private storage so you can reopen them in one tap; turn this off or clear it in Settings → Library &amp; storage. In Chrome and Edge on a computer you can also connect a music folder.</p>
+    <h3>Install it like an app</h3>
+    <p>Use your browser's “Install” or “Add to Home Screen” option. It then works offline, opens full screen (on iPhone and iPad this is the only way to hide Safari's bars) and, on a computer, can open PDFs from your file manager with “Open with”.</p>
+  </div>
+</dialog>
 
-  pdfjsLib.GlobalWorkerOptions.workerSrc = './build/pdf.worker.mjs';
+<dialog class="sheet" id="sheet-grid" aria-labelledby="grid-title">
+  <div class="sheet-bar">
+    <button class="icon-btn sheet-back" data-sheet-back aria-label="Back"><svg><use href="#i-prev"/></svg></button>
+    <h2 id="grid-title">All pages</h2>
+    <button class="icon-btn sheet-close" data-sheet-close aria-label="Close"><svg><use href="#i-close"/></svg></button>
+  </div>
+  <div class="sheet-body"><ol class="page-grid" id="page-grid"></ol></div>
+</dialog>
 
-  class Viewer {
-    #state = "editing"; // private field (default is "editing", can be changed to "presenting")
+<dialog class="sheet small" id="sheet-goto" aria-labelledby="goto-title">
+  <form method="dialog" class="small-form" id="goto-form">
+    <h2 id="goto-title">Go to page</h2>
+    <input type="number" id="goto-input" min="1" inputmode="numeric" enterkeyhint="go" aria-label="Page number" required>
+    <div class="form-actions"><button type="button" class="secondary-btn" data-sheet-close>Cancel</button><button class="primary-btn" type="submit">Go</button></div>
+  </form>
+</dialog>
 
-    constructor(url) {
-      this.url = url;
-      this.applicationWrapper = document.querySelector('.application-wrapper');
-      this.container = document.getElementById('viewer-container');
-      this.canvas = document.getElementById('the-canvas');
-      this.ctx = this.canvas.getContext('2d');
-      this.wrapper = document.getElementById('pdf-wrapper');
-      this.textLayerDiv = document.getElementById('text-layer');
-      this.pageCountElem = document.getElementById('page_count');
-      this.pageProgress = document.getElementById('pageProgress');
-      this.pdfDoc = null;
-      this.page = new this.Page(this);
-    }
+<dialog class="sheet small" id="sheet-password" aria-labelledby="password-title">
+  <form method="dialog" class="small-form" id="password-form">
+    <h2 id="password-title">Password needed</h2>
+    <p id="password-text">This PDF is protected. Enter its password to open it.</p>
+    <input type="password" id="password-input" autocomplete="off" aria-label="PDF password" required>
+    <div class="form-actions"><button type="button" class="secondary-btn" data-sheet-close>Cancel</button><button class="primary-btn" type="submit">Open</button></div>
+  </form>
+</dialog>
 
-    async load() {
-      this.pdfDoc = await pdfjsLib.getDocument(this.url).promise;
-      await this.page.load(1);
-      this.container.classList.remove("hidden");
-      document.querySelector(".filepicker").classList.add("hidden");
-    }
-
-    resetZoom() {
-      this.page.scale = 1;
-      this.page.pan = [0, 0];
-      this.page.updateTransform();
-    }
-
-    shareLink() {
-      const params = new URLSearchParams({
-        page: this.page.currentPage,
-        zoom: this.page.scale.toFixed(2),
-        panX: this.page.pan[0].toFixed(0),
-        panY: this.page.pan[1].toFixed(0)
-      });
-      const link = `${location.origin}${location.pathname}?${params.toString()}`;
-      navigator.clipboard.writeText(link);
-    }
-
-    get state() {
-      return this.#state;
-    }
-
-    set state(value) {
-      this.#state = value;
-      if (value === "presenting") {
-        this.enterFullscreen();
-        this.applicationWrapper.classList.add('presenting');
-        document.getElementById('present').textContent = "Leave";
-        this.disableGestures(); // Disable zoom and pan gestures
-      } else {
-        this.exitFullscreen();
-        this.applicationWrapper.classList.remove('presenting');
-        document.getElementById('present').textContent = "Present";
-        this.enableGestures(); // Re-enable zoom and pan gestures
-      }
-      this.page.render(); // Re-render page after fullscreen change 
-    }
-
-    enterFullscreen() {
-      const el = document.body; // which element to make fullscreen
-      if (el.requestFullscreen) el.requestFullscreen();
-      else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
-      else if (el.msRequestFullscreen) el.msRequestFullscreen();
-    }
-
-    exitFullscreen() {
-      if (document.fullscreenElement) {
-        document.exitFullscreen();
-      }
-    }
-
-    disableGestures() {
-      // Disable the pinch-to-zoom and panning gestures
-      viewer.container.removeEventListener('touchstart', this.startGesture);
-      viewer.container.removeEventListener('touchmove', this.doGesture);
-      viewer.container.removeEventListener('touchend', this.endGesture);
-    }
-
-    enableGestures() {
-      // Re-enable the pinch-to-zoom and panning gestures
-      viewer.container.addEventListener('touchstart', this.startGesture);
-      viewer.container.addEventListener('touchmove', this.doGesture);
-      viewer.container.addEventListener('touchend', this.endGesture);
-    }
-
-    Page = class {
-      constructor(viewer) {
-        this.viewer = viewer;
-        this.currentPage = 1;
-        this.numPages = 0;
-        this.scale = 1;
-        this.pan = [0, 0];
-        this.page = null;
-        this.currentRenderTask = null;
-      }
-
-      async load(pageNum) {
-        this.currentPage = pageNum;
-        this.numPages = this.viewer.pdfDoc.numPages;
-        this.viewer.pageProgress.max = this.numPages;
-        this.viewer.pageProgress.value = this.currentPage;
-        this.viewer.pageCountElem.textContent = `${this.currentPage} / ${this.viewer.pdfDoc.numPages}`;
-        this.page = await this.viewer.pdfDoc.getPage(this.currentPage);
-        await this.render();
-      }
-
-      async render() {
-        const { canvas, ctx, wrapper, textLayerDiv } = this.viewer;
-
-        // Use the manually set scale, not auto-calculated scale
-        const scale = this.scale;
-
-        // Get viewport with the manual scale applied
-        const viewport = this.page.getViewport({ scale });
-
-        const outputScale = window.devicePixelRatio || 1;
-
-        // Set canvas dimensions according to the scale
-        canvas.width = viewport.width * outputScale;
-        canvas.height = viewport.height * outputScale;
-
-        wrapper.style.aspectRatio = `${canvas.width} / ${canvas.height}`;
-
-        ctx.setTransform(outputScale, 0, 0, outputScale, 0, 0);
-
-        if (this.currentRenderTask) {
-          this.currentRenderTask.cancel(); // Cancel any previous render task
-        }
-
-        const renderContext = { canvasContext: ctx, viewport };
-        this.currentRenderTask = this.page.render(renderContext);
-
-        try {
-          await this.currentRenderTask.promise;
-        } catch (err) {
-          if (err && err.name === 'RenderingCancelledException') {
-            console.log('Rendering cancelled:', err);
-            return;
-          } else {
-            throw err; // rethrow unexpected errors
-          }
-        }
-
-        // Render text layer if necessary
-        /*const textContent = await this.page.getTextContent();
-        textLayerDiv.innerHTML = ''; // Clear existing text*/
-      }
-
-      async next() {
-        if (this.currentPage < this.numPages) {
-          await this.load(this.currentPage + 1);
-        }
-      }
-
-      async previous() {
-        if (this.currentPage > 1) {
-          await this.load(this.currentPage - 1);
-        }
-      }
-    };
-  }
-
-  // Initialize the viewer
-  window.viewer = new Viewer(); 
-  
-  // Drag & drop support for file picker area (visual feedback only)
-  const filepicker = document.querySelector('.filepicker');
-  filepicker.addEventListener('dragover', e => {
-    e.preventDefault();
-    filepicker.style.background = '#222';
-    });
-  filepicker.addEventListener('dragleave', e => {
-    e.preventDefault();
-    filepicker.style.background = '';
-  });
-    filepicker.addEventListener('drop', e => {
-    e.preventDefault();
-    filepicker.style.background = '';
-  });
-
-  // Allow dropping files anywhere in the document
-    document.documentElement.addEventListener('dragover', e => {
-    e.preventDefault();
-  });
-
-  document.documentElement.addEventListener('drop', async e => {
-    e.preventDefault();
-    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      const file = e.dataTransfer.files[0];
-      document.querySelector("#fileName").textContent = file.name;
-      const url = URL.createObjectURL(file);
-      window.viewer = new Viewer(url);
-      await window.viewer.load();
-    }
-  });
-
-  // File input handling
-  document.getElementById('fileInput').addEventListener('change', async (e) => {
-    const file = e.target.files[0];
-    if (file) {
-      document.querySelector("#fileName").textContent = file.name;
-      const url = URL.createObjectURL(file);
-      window.viewer = new Viewer(url);
-      await window.viewer.load();
-    }
-  });
-
-    // Hook up buttons
-    document.getElementById('prev').onclick = () => viewer.page.previous();
-    document.getElementById('next').onclick = () => viewer.page.next();
-    document.getElementById('rotate').onclick = () => {
-      viewer.page.scale = 1;
-      viewer.page.pan = [0, 0];
-      viewer.page.updateTransform(); 
-      viewer.resetZoom();
-    };
-
-    document.getElementById('present').onclick = () => {
-      viewer.state = viewer.state === "editing" ? "presenting" : "editing";
-    };
-
-    document.addEventListener('fullscreenchange', () => {
-      if (!document.fullscreenElement && viewer.state === "presenting") {
-        viewer.state = "editing"; // only exit state if we left fullscreen
-      }
-    });
-
-
-
-    // Touch + Click Navigation
-    viewer.container.addEventListener('click', (e) => {
-      const rect = e.currentTarget.getBoundingClientRect();
-      const x = e.clientX - rect.left;
-      const thirdWidth = rect.width / 3;
-      x < thirdWidth ? viewer.page.previous() : viewer.page.next(); // logic for left/right click
-    });
-
-    // Keyboard Navigation
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowLeft') {
-        viewer.page.previous();
-      } else if (e.key === 'ArrowRight') {
-        viewer.page.next();
-      }
-    });
-
-    // Prevent default context menu on right click (or long press)
-    document.addEventListener('contextmenu', e => e.preventDefault());
-
-
-
-    let origin;
-    let initial_ctm = new DOMMatrix();
-    let el = document.querySelector('#pdf-wrapper');
-
-    const handlers = viewer.state === "editing" ? { // only enable gestures in editing mode
-      startGesture(gesture) {
-        el.style.transform = '';
-        origin = getOrigin(el, gesture);
-        applyMatrix(
-          el,
-          gestureToMatrix(gesture, origin).multiply(initial_ctm)
-        );
-      },
-      doGesture(gesture) {
-        applyMatrix(
-          el, 
-          gestureToMatrix(gesture, origin).multiply(initial_ctm)
-        );
-      },
-      endGesture(gesture) { //this all needs work. We shouldn't re render so often. We should work on scale limits. I wonder if we should just always render at a high scale
-        initial_ctm = gestureToMatrix(gesture, origin).multiply(initial_ctm);
-        var finalScale = applyMatrix(el, initial_ctm).a; // Get the final scale from the matrix
-        viewer.page.scale = Math.max(0.75, Math.min(finalScale, 4)); // Update the scale based on the final matrix and clamp
-        viewer.page.render(); // Re-render the page with the new scale
-        console.log('Scale:', viewer.page.scale);
-      }
-    } : {};
-
-    okzoomer(viewer.container, handlers);
-    
-
-
-    class Metronome {
-  constructor(bpm = 120) {
-    this._bpm = bpm;
-    this._intervalId = null;
-    this._audio = new Audio('https://actions.google.com/sounds/v1/alarms/beep_short.ogg');
-  }
-
-  get tempo() {
-    return this._bpm;
-  }
-
-  set tempo(bpm) {
-    this._bpm = bpm;
-    if (this._intervalId !== null) {
-      this.stop();
-      this.start();
-    }
-  }
-
-  start() {
-    if (this._intervalId !== null) return; // Already running
-    const interval = 60000 / this._bpm;
-    this._intervalId = setInterval(() => {
-      this._audio.currentTime = 0;
-      this._audio.play();
-    }, interval);
-  }
-
-  stop() {
-    if (this._intervalId !== null) {
-      clearInterval(this._intervalId);
-      this._intervalId = null;
-    }
-  }
-}
-    const metronome = new Metronome(120); // Default BPM
-
-    document.getElementById('settings').onclick = () => {
-      const bpm = prompt("Enter BPM:", metronome.tempo);
-      if (bpm !== null) {
-        metronome.tempo = parseInt(bpm, 10);
-        alert(`Metronome set to ${metronome.tempo} BPM`);
-      }
-    };
-
-    document.getElementById('pageProgress').addEventListener('input', (e) => {
-      viewer.page.currentPage = Math.round(e.target.value);
-      viewer.page.load(viewer.page.currentPage);
-    });
-</script>
+<script type="module" src="<?=asset('js/main.js')?>"></script>
 </body>
 </html>

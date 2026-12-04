@@ -20,3 +20,10 @@ If_You_Could_Hie_to_Kolob.pdf
 YouAreTheNewDay.pdf
 goodbyeyellowbrickROAD.pdf
 lovelynight.pdf
+
+# Never commit scores: only the app's own welcome.pdf is public
+*.pdf
+!/welcome.pdf
+
+# Local test files (generated PDFs, benchmark)
+/test/
